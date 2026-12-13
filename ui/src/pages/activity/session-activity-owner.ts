@@ -453,16 +453,28 @@ export function createSessionActivity(notify: () => void) {
         if (!result || !current()) {
           return;
         }
-        runningLimit = undefined;
-        runningExtras = new Set();
+        const listed = new Set(result.sessions.map(activityRowIdentity));
+        const carried =
+          reason === "refresh" && sameQuery
+            ? (currentResult?.sessions ?? []).filter(
+                (row) =>
+                  row.hasActiveRun === true &&
+                  runningExtras.has(activityRowIdentity(row)) &&
+                  !listed.has(activityRowIdentity(row)),
+              )
+            : [];
+        if (reason !== "refresh") {
+          runningLimit = undefined;
+        }
+        runningExtras = new Set(carried.map(activityRowIdentity));
         currentResult = reconcileSessionActivityRead(
-          result,
+          withActiveSessions(result, { ...result, sessions: carried }),
           currentResult,
           historyRows,
           readRevision,
         );
         void ensureSummaries();
-        if (!result.hasMore && reason === "refresh") {
+        if (!result.hasMore && reason === "refresh" && carried.length === 0) {
           return;
         }
         notify();
@@ -483,8 +495,12 @@ export function createSessionActivity(notify: () => void) {
         runningLimit = active.hasMore
           ? { total: active.totalCount ?? active.sessions.length }
           : undefined;
-        const merged = withActiveSessions(currentResult, active);
-        const held = new Set(currentResult.sessions.map(activityRowIdentity));
+        const unconfirmed = new Set(carried.map(activityRowIdentity));
+        const kept = currentResult.sessions.filter(
+          (row) => !unconfirmed.has(activityRowIdentity(row)),
+        );
+        const merged = withActiveSessions({ ...currentResult, sessions: kept }, active);
+        const held = new Set(kept.map(activityRowIdentity));
         runningExtras = new Set(
           merged.sessions.map(activityRowIdentity).filter((identity) => !held.has(identity)),
         );
