@@ -3,10 +3,12 @@ import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import type { GatewaySessionRow } from "../../api/types.ts";
 import {
+  agentSessionCategoryGroupId,
   groupSidebarSessionRows,
   moveSessionSection,
   normalizeSessionSectionOrder,
   normalizeSidebarSessionsGrouping,
+  splitSidebarAgentCategoryRows,
 } from "./grouping.ts";
 import { groupSessionRows, normalizeSessionsGroupBy, UNGROUPED_ID } from "./table-grouping.ts";
 
@@ -549,5 +551,32 @@ describe("groupSessionRows", () => {
       UNGROUPED_ID,
     ]);
     expect(groups[2]?.rows.map((item) => item.key)).toEqual(["ownerless", "blank"]);
+  });
+});
+
+describe("splitSidebarAgentCategoryRows", () => {
+  it("subgroups rows by category in section order and leaves ungrouped rows separate", () => {
+    const rows = [
+      row({ key: "u-1" }),
+      row({ key: "d-1", category: "Dashboards" }),
+      row({ key: "a-1", category: "Automations" }),
+      row({ key: "z-1", category: "Zebra" }),
+      row({ key: "u-2", category: "  " }),
+      row({ key: "d-2", category: "Dashboards" }),
+    ];
+    const result = splitSidebarAgentCategoryRows(rows, {
+      knownGroups: ["Dashboards", "Automations", "EmptyGroup"],
+      sectionOrder: ["category:Automations", "category:EmptyGroup", "category:Dashboards"],
+    });
+
+    expect(result.groups.map(([name, items]) => [name, items.map((item) => item.key)])).toEqual([
+      ["Automations", ["a-1"]],
+      ["Dashboards", ["d-1", "d-2"]],
+      ["Zebra", ["z-1"]],
+    ]);
+    expect(result.ungrouped.map((item) => item.key)).toEqual(["u-1", "u-2"]);
+    expect(agentSessionCategoryGroupId("agent:dev:recent", "Automations")).toBe(
+      'agent-category:["agent:dev:recent","Automations"]',
+    );
   });
 });

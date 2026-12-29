@@ -267,7 +267,11 @@ export abstract class AppSidebarSessionNavigationElement extends AppSidebarBase 
   }
 
   effectiveSessionsGrouping(): SidebarSessionsGrouping {
-    return this.sidebarAgentsMode === "roster" ? "none" : this.sessionsGrouping;
+    return this.sidebarAgentsMode === "roster"
+      ? this.sessionsGrouping === "category"
+        ? "category"
+        : "none"
+      : this.sessionsGrouping;
   }
 
   setSessionSortMode(mode: SidebarSessionSortMode) {
@@ -684,14 +688,22 @@ export abstract class AppSidebarSessionNavigationElement extends AppSidebarBase 
   }
 
   knownSessionGroups(): string[] {
+    const result =
+      this.sidebarAgentsMode === "roster"
+        ? (this.rosterSessionSource?.result ?? this.sessionData.sessionsResult)
+        : this.sessionData.sessionsResult;
     return collectKnownSessionGroups(
-      this.sessionData.sessionsResult ? this.context.sessions.state.groups : [],
-      this.sessionData.sessionsResult?.sessions ?? [],
+      result ? this.context.sessions.state.groups : [],
+      result?.sessions ?? [],
     );
   }
 
   readonly knownSectionOrder = () => {
-    if (!this.sessionData.sessionsResult) {
+    const result =
+      this.sidebarAgentsMode === "roster"
+        ? (this.rosterSessionSource?.result ?? this.sessionData.sessionsResult)
+        : this.sessionData.sessionsResult;
+    if (!result) {
       return [];
     }
     const sessions = this.context.sessions;

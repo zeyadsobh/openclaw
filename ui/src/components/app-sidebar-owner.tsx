@@ -13,7 +13,7 @@ import {
   catalogSessionKeyFromSearch,
 } from "../lib/sessions/catalog-key.ts";
 import type { CatalogProjectGrouping } from "../lib/sessions/catalog-project-grouping.ts";
-import { projectSessionGroupId } from "../lib/sessions/grouping.ts";
+import { agentSessionCategoryGroupId, projectSessionGroupId } from "../lib/sessions/grouping.ts";
 import { showToast } from "../lib/toast.ts";
 import { createSidebarNarrationLoader } from "./app-sidebar-narration-loader.ts";
 import { SidebarPluginSection } from "./app-sidebar-pages.tsx";
@@ -126,7 +126,9 @@ export class AppSidebarOwner
     this.navigationView = model.navigationView;
     this.sessionOrganizer.collapsedSessionSections = new Set([
       ...model.collapsedSections,
-      ...[...this.collapsedSessionSections].filter((id) => id.startsWith("project-category:")),
+      ...[...this.collapsedSessionSections].filter(
+        (id) => id.startsWith("project-category:") || id.startsWith("agent-category:"),
+      ),
     ]);
     const rows = [...model.pinnedSessions, ...model.sections.flatMap((section) => section.rows)];
     for (const row of rows) {
@@ -361,6 +363,16 @@ export class AppSidebarOwner
         }
         if (this.sessionsNestProjectGroups && section.project && row.category?.trim()) {
           const id = projectSessionGroupId(section.project.path, row.category.trim());
+          if (disclosure.revealOnce("section:" + id) && this.collapsedSessionSections.has(id)) {
+            this.sessionOrganizer.toggleSection(id);
+          }
+        }
+        if (
+          this.effectiveSessionsGrouping() === "category" &&
+          section.id.startsWith("agent:") &&
+          row.category?.trim()
+        ) {
+          const id = agentSessionCategoryGroupId(section.id, row.category.trim());
           if (disclosure.revealOnce("section:" + id) && this.collapsedSessionSections.has(id)) {
             this.sessionOrganizer.toggleSection(id);
           }

@@ -49,7 +49,17 @@ function SessionSection(params: {
       ? splitSidebarProjectRows(section().rows)
       : undefined,
   );
-  const directRows = () => projectRows()?.direct ?? section().rows;
+  const agentCategorySubgroups = createMemo(() => section().categorySubgroups);
+  const directRows = createMemo(() => {
+    const project = projectRows();
+    if (project) {
+      return project.direct;
+    }
+    if (agentCategorySubgroups()?.length) {
+      return section().rows.filter((row) => !row.category?.trim());
+    }
+    return section().rows;
+  });
   const displayRows: () => readonly SidebarRecentSession[] = createMemo(
     (previous: readonly SidebarRecentSession[] | undefined) =>
       orderHold()?.arrange(directRows(), previous ?? []) ?? directRows(),
@@ -115,7 +125,10 @@ function SessionSection(params: {
               ? t("chat.sidebar.groups")
               : sectionValue.work
                 ? t("chat.sidebar.coding")
-                : (sectionValue.projectCategory ?? groupValue ?? t("chat.sidebar.otherSessions"));
+                : (sectionValue.projectCategory ??
+                  sectionValue.agentCategory ??
+                  groupValue ??
+                  t("chat.sidebar.otherSessions"));
   });
   const zone = createMemo(() => {
     const personOwnerValue = personOwner();
@@ -135,7 +148,9 @@ function SessionSection(params: {
                 ? "category"
                 : sectionValue.projectCategory
                   ? "project-category"
-                  : "threads";
+                  : sectionValue.agentCategory
+                    ? "agent-category"
+                    : "threads";
   });
   const collapsedRunningDot = createMemo(
     () =>
@@ -157,6 +172,7 @@ function SessionSection(params: {
       personOwner() ||
       section().project ||
       section().projectCategory ||
+      section().agentCategory ||
       section().id.startsWith("agent:"),
     ),
   );
@@ -254,7 +270,9 @@ function SessionSection(params: {
         },
       ]}
       style={
-        section().projectCategory ? { "margin-inline-start": "var(--sidebar-inset)" } : undefined
+        section().projectCategory || section().agentCategory
+          ? { "margin-inline-start": "var(--sidebar-inset)" }
+          : undefined
       }
       data-session-section={section().id}
       data-zone={zone()}
@@ -412,6 +430,24 @@ function SessionSection(params: {
       ) : undefined}
       {collapsed() ? undefined : (
         <>
+          <For each={agentCategorySubgroups() ?? []} keyed={(subgroup) => subgroup.id}>
+            {(subgroup) => {
+              const nested = createMemo((): RenderableSessionSection => {
+                const current = subgroup();
+                return {
+                  id: current.id,
+                  agentCategory: current.category,
+                  rows: current.rows,
+                  totalRowCount: current.rows.length,
+                  visibleRowCount: current.rows.length,
+                  visibleLimit: current.rows.length,
+                  collapsedVisibleRowCount: current.rows.length,
+                  renderHeader: true,
+                };
+              });
+              return <SessionSection host={host()} section={nested()} personHeaders={undefined} />;
+            }}
+          </For>
           {directRows().length > 0 ? (
             <div class="sidebar-recent-sessions__list" role="list" aria-label={label()}>
               <div

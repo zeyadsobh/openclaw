@@ -25,6 +25,7 @@ import { AppSidebarOnline } from "./app-sidebar-online.tsx";
 import { renderSidebarAgentCard, SidebarNewSessionAction } from "./app-sidebar-render.tsx";
 import { projectSidebarSession } from "./app-sidebar-session-navigation.test-support.ts";
 import { renderSessionTree as SessionTree } from "./app-sidebar-session-row-render.tsx";
+import { renderSessionSection as SessionSection } from "./app-sidebar-session-section-render.tsx";
 import { AppSidebarOwner, type AppSidebarElement } from "./app-sidebar.tsx";
 import { resolveSidebarSessionRowSubtitle } from "./session-row-subtitle.ts";
 import {
@@ -654,4 +655,54 @@ it("updates a pinned session's resolved avatar without replacing its row", () =>
 
   expect(dom.text("[data-pinned-avatar]")).toBe("Ada");
   expect(dom.query(".sidebar-recent-session")).toBe(row);
+});
+
+it("renders category subgroups before ungrouped rows inside an All-agents section", () => {
+  const { host, container, dom } = createHost("roster");
+  const auto = projectSidebarSession({
+    key: "agent:dev:auto",
+    label: "Auto job",
+    category: "Automations",
+  });
+  const dash = projectSidebarSession({
+    key: "agent:dev:dash",
+    label: "Dash view",
+    category: "Dashboards",
+  });
+  const plain = projectSidebarSession({
+    key: "agent:dev:plain",
+    label: "General chat",
+  });
+  const autoGroupId = 'agent-category:["agent:dev:recent","Automations"]' as const;
+  const dashGroupId = 'agent-category:["agent:dev:recent","Dashboards"]' as const;
+  const section = {
+    id: "agent:dev:recent" as const,
+    rows: [plain, dash, auto],
+    totalRowCount: 3,
+    visibleRowCount: 3,
+    visibleLimit: 15,
+    collapsedVisibleRowCount: 3,
+    renderHeader: false,
+    categorySubgroups: [
+      { id: autoGroupId, category: "Automations", rows: [auto] },
+      { id: dashGroupId, category: "Dashboards", rows: [dash] },
+    ],
+  };
+  const update = mountObservedHost(host, container, (observedHost) => (
+    <SessionSection host={observedHost} section={section} personHeaders={undefined} />
+  ));
+  expect(
+    [...dom.all("[data-session-key]")].map((element) => element.getAttribute("data-session-key")),
+  ).toEqual(["agent:dev:auto", "agent:dev:dash", "agent:dev:plain"]);
+  expect(
+    [...dom.all('[data-zone="agent-category"] .sidebar-recent-sessions__label-text')].map(
+      (element) => element.textContent?.trim(),
+    ),
+  ).toEqual(["Automations", "Dashboards"]);
+
+  host.toggleSection(autoGroupId);
+  update();
+  expect(
+    [...dom.all("[data-session-key]")].map((element) => element.getAttribute("data-session-key")),
+  ).toEqual(["agent:dev:dash", "agent:dev:plain"]);
 });

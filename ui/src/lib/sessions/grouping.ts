@@ -12,6 +12,7 @@ import { normalizeSessionSectionOrderTokens } from "./custom-groups.ts";
 export type SidebarSessionSection<Row> = {
   id:
     | `agent:${string}`
+    | `agent-category:${string}`
     | "pinned"
     | "ungrouped"
     | "groups"
@@ -22,6 +23,7 @@ export type SidebarSessionSection<Row> = {
     | `project-category:${string}`
     | `catalog:${string}`;
   category?: string;
+  agentCategory?: string;
   projectCategory?: string;
   personOwner?: NonNullable<GatewaySessionRow["owner"]>["actor"] & { id: string };
   project?: { name: string; path: string };
@@ -253,6 +255,58 @@ export function groupSidebarSessionRows<Row extends SidebarGroupableRow>(
   }
   sections.push(...orderedSections);
   return sections;
+}
+
+export function agentSessionCategoryGroupId(
+  sectionId: string,
+  category: string,
+): `agent-category:${string}` {
+  return `agent-category:${JSON.stringify([sectionId, category])}`;
+}
+
+export function splitSidebarAgentCategoryRows<Row extends { category?: string | null }>(
+  rows: readonly Row[],
+  options: {
+    knownGroups?: readonly string[];
+    sectionOrder?: readonly string[];
+  } = {},
+) {
+  const ungrouped: Row[] = [];
+  const byCategory = new Map<string, Row[]>();
+  for (const row of rows) {
+    const name = row.category?.trim();
+    if (!name) {
+      ungrouped.push(row);
+      continue;
+    }
+    const group = byCategory.get(name);
+    if (group) {
+      group.push(row);
+    } else {
+      byCategory.set(name, [row]);
+    }
+  }
+  const known = normalizeUniqueTrimmedStringList(options.knownGroups);
+  const knownSet = new Set(known);
+  const discovered = [...byCategory.keys()]
+    .filter((name) => !knownSet.has(name))
+    .toSorted((a, b) => a.localeCompare(b));
+  const allCategories = [...known, ...discovered];
+  const orderedNames = options.sectionOrder
+    ? normalizeSessionSectionOrder(options.sectionOrder, allCategories)
+        .filter((token) => token.startsWith("category:"))
+        .map((token) => token.slice("category:".length))
+    : allCategories;
+  const groups: [string, Row[]][] = [];
+  const seen = new Set<string>();
+  for (const name of orderedNames) {
+    const categoryRows = byCategory.get(name);
+    if (categoryRows && !seen.has(name)) {
+      seen.add(name);
+      groups.push([name, categoryRows]);
+    }
+  }
+  return { groups, ungrouped };
 }
 
 export function projectSessionGroupId(

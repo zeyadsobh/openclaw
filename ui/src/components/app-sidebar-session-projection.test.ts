@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { projectSessionGroupId } from "../lib/sessions/grouping.ts";
+import { agentSessionCategoryGroupId, projectSessionGroupId } from "../lib/sessions/grouping.ts";
 import { runningRow as makeRunningRow } from "../test-helpers/app-sidebar-session-narration.ts";
 import { sidebarVisibleRowsInOrder } from "./app-sidebar-personal-navigation.ts";
 import { markSidebarRoute, NO_SIDEBAR_ROUTE_SELECTION } from "./app-sidebar-route-selection.ts";
@@ -579,4 +579,56 @@ it("keeps the selected descendant's root visible beyond the first sidebar page",
   expect(projected.sections.flatMap(({ rows }) => rows.map(({ key }) => key))).toContain(
     ancestor.key,
   );
+});
+
+it("subgroups agent sections by category in section order followed by ungrouped rows", () => {
+  const auto = sessionRow("agent:dev:auto", { category: "Automations" });
+  const dash = sessionRow("agent:dev:dash", { category: "Dashboards" });
+  const plain = sessionRow("agent:dev:plain");
+  const collapsedAuto = agentSessionCategoryGroupId("agent:dev:recent", "Automations");
+
+  const expanded = project([plain, dash, auto], {
+    grouping: "category",
+    knownGroups: ["Dashboards", "Automations"],
+    sectionOrder: ["category:Automations", "category:Dashboards", "ungrouped"],
+    sections: [{ id: "agent:dev:recent", rows: [plain, dash, auto] }],
+  });
+  expect(
+    expanded.sections[0]?.categorySubgroups?.map(({ category, rows }) => [
+      category,
+      rows.map(({ key }) => key),
+    ]),
+  ).toEqual([
+    ["Automations", ["agent:dev:auto"]],
+    ["Dashboards", ["agent:dev:dash"]],
+  ]);
+  expect(expanded.visibleRows.map(({ key }) => key)).toEqual([
+    "agent:dev:auto",
+    "agent:dev:dash",
+    "agent:dev:plain",
+  ]);
+
+  const collapsed = project([plain, dash, auto], {
+    grouping: "category",
+    knownGroups: ["Dashboards", "Automations"],
+    sectionOrder: ["category:Automations", "category:Dashboards", "ungrouped"],
+    collapsedSections: new Set([collapsedAuto]),
+    sections: [{ id: "agent:dev:recent", rows: [plain, dash, auto] }],
+  });
+  expect(collapsed.visibleRows.map(({ key }) => key)).toEqual([
+    "agent:dev:dash",
+    "agent:dev:plain",
+  ]);
+  expect(collapsed.sections[0]?.visibleRowCount).toBe(3);
+
+  const flat = project([plain, dash, auto], {
+    grouping: "none",
+    sections: [{ id: "agent:dev:recent", rows: [plain, dash, auto] }],
+  });
+  expect(flat.sections[0]?.categorySubgroups).toBeUndefined();
+  expect(flat.visibleRows.map(({ key }) => key)).toEqual([
+    "agent:dev:plain",
+    "agent:dev:dash",
+    "agent:dev:auto",
+  ]);
 });

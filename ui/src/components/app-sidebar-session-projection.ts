@@ -4,8 +4,10 @@ import type { ApplicationContext } from "../app/context.ts";
 import type { PresencePayload } from "../app/user-profile.ts";
 import type { SessionOwnerOption } from "../lib/session-owner.ts";
 import {
+  agentSessionCategoryGroupId,
   groupSidebarSessionRows,
   projectSessionGroupId,
+  splitSidebarAgentCategoryRows,
   splitSidebarProjectRows,
   type SidebarSessionSection,
   type SidebarSessionsGrouping,
@@ -109,6 +111,11 @@ export type SidebarVisibleSections = {
     continuesOnScroll?: boolean;
     hiddenIncognitoCount?: number;
     collapsedRunning?: boolean;
+    categorySubgroups?: {
+      id: `agent-category:${string}`;
+      category: string;
+      rows: SidebarRecentSession[];
+    }[];
   })[];
   visibleRows: SidebarRecentSession[];
   needsListButton?: boolean;
@@ -734,6 +741,13 @@ export class SidebarSessionProjection {
       needsListButton &&= collapsed
         ? !flatOther || input.sortMode === "people"
         : visible.length === totalRowCount;
+      let categorySubgroups:
+        | {
+            id: `agent-category:${string}`;
+            category: string;
+            rows: SidebarRecentSession[];
+          }[]
+        | undefined;
       if (input.nestProjectGroups && section.project && visible.length > 0) {
         const { direct, groups } = splitSidebarProjectRows(visible);
         visibleRows.push(...direct);
@@ -741,6 +755,26 @@ export class SidebarSessionProjection {
           if (!input.collapsedSections.has(projectSessionGroupId(section.project.path, category))) {
             visibleRows.push(...rows);
           }
+        }
+      } else if (grouping === "category" && section.id.startsWith("agent:") && visible.length > 0) {
+        const { groups, ungrouped } = splitSidebarAgentCategoryRows(visible, {
+          knownGroups: input.knownGroups,
+          sectionOrder: input.sectionOrder,
+        });
+        if (groups.length > 0) {
+          categorySubgroups = groups.map(([category, rows]) => ({
+            id: agentSessionCategoryGroupId(section.id, category),
+            category,
+            rows,
+          }));
+          for (const subgroup of categorySubgroups) {
+            if (!input.collapsedSections.has(subgroup.id)) {
+              visibleRows.push(...subgroup.rows);
+            }
+          }
+          visibleRows.push(...ungrouped);
+        } else {
+          visibleRows.push(...visible);
         }
       } else {
         visibleRows.push(...visible);
@@ -756,6 +790,7 @@ export class SidebarSessionProjection {
         hiddenIncognitoCount,
         collapsedRunning:
           collapsed && section.id === "ungrouped" && section.rows.some(showsSessionActivity),
+        categorySubgroups,
       });
     });
     return {
